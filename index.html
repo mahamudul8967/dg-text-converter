@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payroll Converter - Pro Edition</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        /* ব্যাকগ্রাউন্ডে আপনার নতুন ছবি সেট করা হয়েছে */
+        body, html {
+            height: 100%;
+            margin: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: url('Dg logo. png.jpg') no-repeat center center fixed;
+            background-size: cover;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* ছবির ওপর হালকা কালচে আবরন */
+        .overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.4);
+            z-index: 1;
+        }
+
+        /* মেইন কার্ড ডিজাইন */
+        .glass-panel {
+            position: relative;
+            z-index: 2;
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.4);
+            text-align: center;
+            width: 380px;
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+
+        h2 { color: #2c3e50; margin-bottom: 25px; }
+        .input-box { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; }
+        
+        .btn-login { background: #1a73e8; color: white; border: none; padding: 12px; width: 100%; border-radius: 8px; cursor: pointer; font-size: 16px; font-weight: bold; margin-top: 10px; transition: 0.3s; }
+        .btn-login:hover { background: #1557b0; }
+
+        .btn-convert { background: #27ae60; color: white; border: none; padding: 15px; width: 100%; border-radius: 8px; cursor: pointer; font-size: 16px; font-weight: bold; transition: 0.3s; }
+        .btn-convert:hover { background: #219150; }
+
+        #error-msg { color: #d93025; font-size: 14px; margin-top: 10px; display: none; }
+        #converter-section { display: none; }
+        .footer { margin-top: 30px; font-size: 12px; color: #666; border-top: 1px solid #eee; padding-top: 15px; }
+    </style>
+</head>
+<body>
+
+    <div class="overlay"></div>
+
+    <div id="login-section" class="glass-panel">
+        <h2>System Login</h2>
+        <input type="text" id="uid" class="input-box" placeholder="User ID">
+        <input type="password" id="pass" class="input-box" placeholder="Password">
+        <button class="btn-login" onclick="validate()">Login to Portal</button>
+        <p id="error-msg">Invalid ID or Password!</p>
+        <div class="footer">FKL MIS Data Management</div>
+    </div>
+
+    <div id="converter-section" class="glass-panel">
+        <img src="image_465185.png" style="width: 70px; margin-bottom: 10px;" alt="Logo">
+        <h2 style="color: #27ae60;">Payroll Converter</h2>
+        <p style="color: #666; font-size: 13px; margin-bottom: 20px;">Night Shift & Time Sorted Enabled</p>
+        <input type="file" id="fileInput" class="input-box" accept=".xlsx, .xls, .csv">
+        <button class="btn-convert" onclick="processFile()">Convert & Download</button>
+        <div class="footer">Developed By Mahamudul Hasan (MIS)</div>
+    </div>
+
+<script>
+    function validate() {
+        const u = document.getElementById('uid').value;
+        const p = document.getElementById('pass').value;
+        // User ID: FKL10018640 | Password: MIS10018640
+        if (u === "FKL10018640" && p === "MIS10018640") {
+            document.getElementById('login-section').style.display = 'none';
+            document.getElementById('converter-section').style.display = 'block';
+        } else {
+            document.getElementById('error-msg').style.display = 'block';
+        }
+    }
+
+    function formatExcelDate(serial, addDay = 0) {
+        let date = new Date(Math.round((serial - 25569) * 86400 * 1000));
+        if (addDay) date.setDate(date.getDate() + addDay);
+        return `${date.getFullYear()}/${String(date.getMonth() + 1).padStart(2, '0')}/${String(date.getDate()).padStart(2, '0')}`;
+    }
+
+    function formatT(t) {
+        if (t === 0 || t === "0" || !t) return null;
+        let timeStr = String(t).replace('.', ':');
+        let parts = timeStr.split(':');
+        return `${parts[0].padStart(2, '0')}:${(parts[1] || "00").padEnd(2, '0')}:00`;
+    }
+
+    function processFile() {
+        const input = document.getElementById('fileInput');
+        if (!input.files.length) return alert("Select File!");
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const data = new Uint8Array(e.target.result);
+            const wb = XLSX.read(data, { type: 'array' });
+            const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true });
+            let entries = [];
+
+            rows.forEach(row => {
+                let id = row[0], dateS = row[1], inT = row[2], outT = row[3];
+                if (!id || isNaN(id) || !dateS) return;
+
+                let fIn = formatT(inT), fOut = formatT(outT);
+                if (fIn) {
+                    let d = formatExcelDate(dateS, 0);
+                    entries.push({ ts: new Date(`${d.replace(/\//g, '-')}T${fIn}`), line: `[${d}-${fIn}]${id}` });
+                }
+                if (fOut) {
+                    let inVal = inT ? parseFloat(String(inT).replace(':', '.')) : 0;
+                    let outVal = parseFloat(String(outT).replace(':', '.'));
+                    let d = formatExcelDate(dateS, (fIn && inVal > outVal) ? 1 : 0);
+                    entries.push({ ts: new Date(`${d.replace(/\//g, '-')}T${fOut}`), line: `[${d}-${fOut}]${id}` });
+                }
+            });
+
+            entries.sort((a, b) => a.ts - b.ts);
+            const blob = new Blob([entries.map(e => e.line).join('\n')], { type: 'text/plain' });
+            const a = document.createElement('a');
+            a.download = "Attendance_Log.txt"; a.href = URL.createObjectURL(blob); a.click();
+        };
+        reader.readAsArrayBuffer(input.files[0]);
+    }
+</script>
+</body>
+</html>
